@@ -1,0 +1,18 @@
+# build / derived
+build/
+DerivedData/
+*.xcarchive
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# local reference material (not part of the app repo)
+ref/
+
+# xcode
+xcuserdata/
+*.xcuserstate
+project.xcworkspace/xcuserdata/
+
+# mac
+.DS_Store

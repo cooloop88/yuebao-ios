@@ -1,0 +1,48 @@
+﻿name: YueBao
+options:
+  bundleIdPrefix: com.lz
+  deploymentTarget:
+    iOS: "13.0"
+  createIntermediateGroups: true
+  developmentLanguage: zh-Hans
+  xcodeVersion: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "13.0"
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGNING_ALLOWED: "NO"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_BITCODE: "NO"
+targets:
+  YueBao:
+    type: application
+    platform: iOS
+    deploymentTarget: "13.0"
+    sources:
+      - path: YueBao
+        excludes:
+          - "Info.plist"
+          - "YueBao-Bridging-Header.h"
+          - "YBZlib.h"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lz.yuebao
+        PRODUCT_NAME: YueBao
+        INFOPLIST_FILE: YueBao/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MARKETING_VERSION: "1.1.2"
+        CURRENT_PROJECT_VERSION: "1"
+        SUPPORTS_MACCATALYST: "NO"
+        GENERATE_INFOPLIST_FILE: "NO"
+        CLANG_ENABLE_MODULES: "YES"
+        SWIFT_OBJC_BRIDGING_HEADER: "YueBao/YueBao-Bridging-Header.h"
+        OTHER_LDFLAGS: "$(inherited) -lz"
+        SWIFT_STRICT_CONCURRENCY: minimal
+        SWIFT_TREAT_WARNINGS_AS_ERRORS: "NO"
+        GCC_TREAT_WARNINGS_AS_ERRORS: "NO"
+    scheme:
+      testTargets: []
+      gatherCoverageData: false
