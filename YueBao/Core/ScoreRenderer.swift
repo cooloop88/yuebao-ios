@@ -135,7 +135,7 @@ final class ScoreRenderer {
                     ctx.strokePath()
 
                     // 行首：谱号 / 调号 / 拍号
-                    if m == firstM && staff <= 1 || (m == firstM && staff > 1) {
+                    if m == firstM {
                         drawClef(ctx: ctx, x: mx + 4, staffTop: ts, clef: clefName, color: color)
                         // 调号
                         let fifths = measure.fifths ?? ls.fifths
@@ -143,15 +143,18 @@ final class ScoreRenderer {
                         let kGlyphs = Smufl.keySignatureLines(fifths: fifths)
                         let kOff = Smufl.keyLineOffset(clef: clefName)
                         let middle = Smufl.clefMiddle(clef: clefName)
-                        for (i, kg) in kGlyphs.enumerated() {
-                            let kx = keyStart + CGFloat(i) * 0.30 * h
+                        var ki = 0
+                        while ki < kGlyphs.count {
+                            let kg = kGlyphs[ki]
+                            let kx = keyStart + CGFloat(ki) * 0.30 * h
                             let ky = ts + h / 2 - (CGFloat(kg.line + kOff) - middle) * halfStep
                             Smufl.draw(kg.code, ctx: ctx, x: kx, y: ky, size: h, color: color)
+                            ki += 1
                         }
                         // 拍号
-                        if let tm = (m == firstM ? (ls.time ?? measure.time) : measure.time) {
+                        if let tm = (ls.time ?? measure.time) {
                             let keyw = max(CGFloat(measure.keyw), 30)
-                            let timeX = m == firstM ? mx + keyw + 3 : mx + 6
+                            let timeX = mx + keyw + 3
                             drawTimeSignature(ctx: ctx, x: timeX, staffTop: ts, time: tm, color: color)
                         }
                     } else {
@@ -159,15 +162,18 @@ final class ScoreRenderer {
                         if let tm = measure.time {
                             drawTimeSignature(ctx: ctx, x: mx + 6, staffTop: ts, time: tm, color: color)
                         }
-                        if let f = measure.fifths, f != (ls.fifths) {
+                        if let f = measure.fifths, f != ls.fifths {
                             // 行内调号变化（简化：显示在行首位置）
                             let kGlyphs = Smufl.keySignatureLines(fifths: f)
                             let kOff = Smufl.keyLineOffset(clef: clefName)
                             let middle = Smufl.clefMiddle(clef: clefName)
-                            for (i, kg) in kGlyphs.enumerated() {
-                                let kx = mx + 6 + CGFloat(i) * 0.30 * h
+                            var ki = 0
+                            while ki < kGlyphs.count {
+                                let kg = kGlyphs[ki]
+                                let kx = mx + 6 + CGFloat(ki) * 0.30 * h
                                 let ky = ts + h / 2 - (CGFloat(kg.line + kOff) - middle) * halfStep
                                 Smufl.draw(kg.code, ctx: ctx, x: kx, y: ky, size: h, color: color)
+                                ki += 1
                             }
                         }
                     }
@@ -193,11 +199,17 @@ final class ScoreRenderer {
                     let dx = mx + CGFloat(d.x)
                     let dy = tsBase(line: line, ls: ls, staff: max(1, d.staff)) + oy + CGFloat(d.y)
                     Smufl.draw(Smufl.metronomeQuarterUp, ctx: ctx, x: dx, y: dy, size: h * 0.85, color: color)
-                    let val = d.value.isEmpty ? d.items.compactMap { $0.text.isEmpty ? nil : $0.text }.last ?? "" : d.value
-                    drawText("= \(val)", ctx: ctx, x: dx + 0.42 * h, y: dy - 0.74 * h, font: UIFont.systemFont(ofSize: h * 0.30, weight: .medium), color: color, align: "left")
+                    var val = d.value
+                    if val.isEmpty {
+                        var lastText = ""
+                        for item in d.items {
+                            if !item.text.isEmpty { lastText = item.text }
+                        }
+                        val = lastText
+                    }
+                    let mf = UIFont.systemFont(ofSize: h * 0.30, weight: .medium)
+                    drawText("= \(val)", ctx: ctx, x: dx + 0.42 * h, y: dy - 0.74 * h, font: mf, color: color, align: "left")
                 }
-                _ = oy
-                _ = tsTopForStaff0(line: line, ls: ls)
             }
         }
 
@@ -704,8 +716,12 @@ final class ScoreRenderer {
         // 小节号
         if opts.showMeasureNum, mFrom < parts0.count {
             let numText = parts0[mFrom].num.isEmpty ? "\(mFrom + 1)" : parts0[mFrom].num
-            let topMost = (line.staves.first.map { line.y + $0.y + oy } ?? line.y + oy)
-            drawText(numText, ctx: ctx, x: g.x, y: topMost - 26, font: UIFont.systemFont(ofSize: 12, weight: .medium), color: color.withAlphaComponent(0.55), align: "left")
+            var topMost = line.y + oy
+            if let firstStave = line.staves.first {
+                topMost = line.y + firstStave.y + oy
+            }
+            let nf = UIFont.systemFont(ofSize: 12, weight: .medium)
+            drawText(numText, ctx: ctx, x: g.x, y: topMost - 26, font: nf, color: color.withAlphaComponent(0.55), align: "left")
         }
     }
 
