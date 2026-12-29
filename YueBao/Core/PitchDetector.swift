@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import Accelerate
+import QuartzCore
 
 /// 麦克风音高检测（自相关法 + 抛物线插值），用于调音器与 AI 陪练判定
 final class PitchDetector {

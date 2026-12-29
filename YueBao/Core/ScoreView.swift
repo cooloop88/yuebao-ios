@@ -1,4 +1,5 @@
 import UIKit
+import QuartzCore
 
 /// 使用 CATiledLayer 的大画布，避免超长曲谱整页位图占用过多内存
 final class ScoreCanvasView: UIView {

@@ -204,8 +204,11 @@ final class ScoreRenderer {
         // 小节号（每行第一个小节上方）
         if opts.showMeasureNum, mFrom < parts0.count {
             let numText = parts0[mFrom].num.isEmpty ? "\(mFrom + 1)" : parts0[mFrom].num
-            let topMost = (line.staves.first.map { line.y + $0.y } ?? line.y) + oy
-            drawText(numText, ctx: ctx, x: x0, y: topMost - 22, font: UIFont.systemFont(ofSize: 12, weight: .medium), color: color.withAlphaComponent(0.55), align: "left")
+            var topMost = line.y
+            if let firstStave = line.staves.first {
+                topMost = line.y + firstStave.y
+            }
+            drawText(numText, ctx: ctx, x: x0, y: topMost + oy - 22, font: UIFont.systemFont(ofSize: 12, weight: .medium), color: color.withAlphaComponent(0.55), align: "left")
         }
     }
 

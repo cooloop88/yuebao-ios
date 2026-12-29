@@ -1,5 +1,6 @@
 import UIKit
 import AVFoundation
+import QuartzCore
 
 enum PlayerPanelKind: String {
     case score, transpose, speed, hands, tracks, parts, backing, ab, phrase, metronome, tuner, zoom

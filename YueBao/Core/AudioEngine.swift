@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import QuartzCore
 
 /// 曲谱音频引擎：
 /// - 每个 MIDI 轨道一个 AVAudioUnitSampler（SoundFont 音色）
