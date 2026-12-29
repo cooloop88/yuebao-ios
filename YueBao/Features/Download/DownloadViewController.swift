@@ -1,6 +1,6 @@
 import UIKit
 
-private struct TaskKey: Hashable {
+struct TaskKey: Hashable {
     let id: String
     let kind: AssetKind
 }
@@ -410,14 +410,14 @@ final class DownloadViewController: UIViewController {
             }))
         }
         if rec.acc.isDone {
-            actions.append(("删除伴奏下载", .destructive, { _ in DownloadManager.shared.deleteDownloaded(id: id, kind: .acc) }))
+            actions.append(("删除伴奏下载", .destructive, { DownloadManager.shared.deleteDownloaded(id: id, kind: .acc) }))
         } else if item.hasAcc {
-            actions.append(("下载伴奏", .default, { _ in DownloadManager.shared.start(item: item, kind: .acc) }))
+            actions.append(("下载伴奏", .default, { DownloadManager.shared.start(item: item, kind: .acc) }))
         }
         if rec.sing.isDone {
-            actions.append(("删除唱谱下载", .destructive, { _ in DownloadManager.shared.deleteDownloaded(id: id, kind: .sing) }))
+            actions.append(("删除唱谱下载", .destructive, { DownloadManager.shared.deleteDownloaded(id: id, kind: .sing) }))
         } else if item.hasSing {
-            actions.append(("下载唱谱", .default, { _ in DownloadManager.shared.start(item: item, kind: .sing) }))
+            actions.append(("下载唱谱", .default, { DownloadManager.shared.start(item: item, kind: .sing) }))
         }
         actions.append(("删除全部下载", .destructive, { [weak self] in
             guard let self = self else { return }

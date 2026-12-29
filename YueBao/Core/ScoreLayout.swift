@@ -145,7 +145,7 @@ final class ScoreScene {
             let to = max(from, min(line.m2, mc))
             for mi in from..<to {
                 xs[mi] = x
-                measureGeom[mi] = (g.index, x, CGFloat(parts0[mi].w))
+                measureGeom[mi] = (line: g.index, mx: CGFloat(x), w: CGFloat(parts0[mi].w))
                 x += CGFloat(parts0[mi].w)
             }
             lineMeasureXs[g.index] = xs

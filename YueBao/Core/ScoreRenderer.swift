@@ -108,13 +108,13 @@ final class ScoreRenderer {
             guard ls.parti >= 0 && ls.parti < doc.parts.count else { continue }
             let part = doc.parts[ls.parti]
             let staves = max(ls.staves, 1)
-            let firstM = max(0, min(line.m1, part.measures.count))
-            let lastM = max(firstM, min(line.m2, part.measures.count))
+            let firstM = max(0, min(line.m1, part.count))
+            let lastM = max(firstM, min(line.m2, part.count))
             if firstM >= lastM { continue }
 
             // 每小节先做基础元素，再单独做音符
             for m in firstM..<lastM {
-                let measure = part.measures[m]
+                let measure = part[m]
                 guard let mx = measureX(lineIdx: li, m: m) else { continue }
                 let mw = CGFloat(measure.w)
 
@@ -565,7 +565,7 @@ final class ScoreRenderer {
         let v = value > 0 ? Int(value) : 3
         let fs = h * 0.30
         let mid = (a + b) / 2
-        ctx.setFillColor(color.resolved().setAlpha(1).cgColor)
+        ctx.setFillColor(color.resolved().cgColor)
         _ = ctx
         // 数字底衬（遮住中间水平线）
         let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: fs, weight: .bold), .foregroundColor: color.resolved()]
@@ -633,8 +633,8 @@ final class ScoreRenderer {
             guard ls.parti >= 0 && ls.parti < doc.parts.count else { continue }
             let part = doc.parts[ls.parti]
             let staves = max(ls.staves, 1)
-            let firstM = max(0, min(line.m1, part.measures.count))
-            let lastM = max(firstM, min(line.m2, part.measures.count))
+            let firstM = max(0, min(line.m1, part.count))
+            let lastM = max(firstM, min(line.m2, part.count))
             for staff in 1...staves {
                 let ts = staffTopFor(line: line, ls: ls, staff: staff) + oy
                 let digitFontSize = h * 0.36 * max(0.8, opts.jianpuSize)
@@ -643,7 +643,7 @@ final class ScoreRenderer {
 
                 // 小节线（简谱用一条长竖线贯穿 5 线高度即可）
                 for m in firstM..<lastM {
-                    let measure = part.measures[m]
+                    let measure = part[m]
                     guard let mx = measureX(lineIdx: li, m: m) else { continue }
                     let mw = CGFloat(measure.w)
                     ctx.setStrokeColor(color.withAlphaComponent(0.28).resolved().cgColor)

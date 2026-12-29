@@ -17,7 +17,6 @@ final class ScoreCanvasView: UIView {
             tl.tileSize = CGSize(width: 1024, height: 1024)
             tl.levelsOfDetail = 1
             tl.levelsOfDetailBias = 0
-            tl.fadeDuration = 0
         }
     }
 

@@ -208,6 +208,7 @@ final class PlayerViewController: UIViewController {
         backButton.onTap = { [weak self] in self?.navigationController?.popViewController(animated: true) }
         aiButton.onTap = { [weak self] in self?.aiTapped() }
         moreButton.onTap = { [weak self] in self?.moreTapped() }
+        aiButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         NSLayoutConstraint.activate([
             topBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             topBar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
@@ -223,7 +224,6 @@ final class PlayerViewController: UIViewController {
             moreButton.heightAnchor.constraint(equalToConstant: 40),
             aiButton.trailingAnchor.constraint(equalTo: moreButton.leadingAnchor, constant: -4),
             aiButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            aiButton.setContentCompressionResistancePriority(.required, for: .horizontal),
             titleLabel.leadingAnchor.constraint(equalTo: backButton.trailingAnchor, constant: 2),
             titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: aiButton.leadingAnchor, constant: -8),
             titleLabel.centerYAnchor.constraint(equalTo: topBar.centerYAnchor)

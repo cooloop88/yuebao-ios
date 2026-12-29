@@ -48,7 +48,7 @@ final class CcmzArchive {
         return Data(body)
     }
 
-    init(rawCcmz: Data) throws {
+    convenience init(rawCcmz: Data) throws {
         let zip = try CcmzArchive.decrypt(rawCcmz)
         try self.init(zipData: zip)
     }
