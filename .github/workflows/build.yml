@@ -18,10 +18,15 @@ jobs:
       - name: Select Xcode
         run: |
           ls -d /Applications/Xcode*.app || true
-          if [ -d /Applications/Xcode_16.4.app ]; then
-            sudo xcode-select -s /Applications/Xcode_16.4.app
-          fi
+          for d in /Applications/Xcode_26.1.1.app /Applications/Xcode_26.1.app /Applications/Xcode_26.0.1.app /Applications/Xcode_26.0.app /Applications/Xcode_16.4.app; do
+            if [ -d "$d" ]; then
+              sudo xcode-select -s "$d"
+              echo "Selected $d"
+              break
+            fi
+          done
           xcodebuild -version
+          xcodebuild -showsdks | head -30 || true
 
       - name: Install XcodeGen
         run: |
