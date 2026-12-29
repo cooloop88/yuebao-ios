@@ -11,7 +11,7 @@ final class SmokeUITests: XCTestCase {
         app = XCUIApplication()
         app.launch()
         // 等启动和首页网络请求稳定（超时也不影响截图）
-        _ = app.staticTexts["全部曲谱"].waitForExistence(timeout: 8)
+        _ = app.staticTexts["全部曲谱"].waitForExistence(timeout: 10)
         sleep(3)
     }
 
@@ -25,26 +25,43 @@ final class SmokeUITests: XCTestCase {
     }
 
     private func tapTab(_ title: String) {
-        let inTabBar = app.tabBars.buttons[title].firstMatch
-        if inTabBar.waitForExistence(timeout: 4) {
-            inTabBar.tap()
-        } else {
-            let b = app.buttons[title].firstMatch
-            if b.waitForExistence(timeout: 3) { b.tap() }
+        let candidates = [
+            app.tabBars.buttons[title].firstMatch,
+            app.buttons[title].firstMatch
+        ]
+        for b in candidates where b.exists && b.isHittable {
+            b.tap()
+            sleep(2)
+            return
+        }
+        // 某些 iPadOS 版本 tab 栏不在 tabBars / buttons 直接层级里，扩大搜索
+        let any = app.descendants(matching: .any).matching(identifier: title).firstMatch
+        if any.exists && any.isHittable {
+            any.tap()
         }
         sleep(2)
+    }
+
+    /// 把元素滚动到可点击位置（最多 6 次滑动，先上后下）
+    @discardableResult
+    private func scrollToHittable(_ el: XCUIElement) -> Bool {
+        if el.exists && el.isHittable { return true }
+        for _ in 0..<4 {
+            app.swipeUp()
+            if el.exists && el.isHittable { return true }
+        }
+        for _ in 0..<4 {
+            app.swipeDown()
+            if el.exists && el.isHittable { return true }
+        }
+        return el.exists && el.isHittable
     }
 
     @discardableResult
     private func tapText(_ text: String, timeout: TimeInterval = 5) -> Bool {
         let el = app.staticTexts[text].firstMatch
         guard el.waitForExistence(timeout: timeout) else { return false }
-        var tries = 0
-        while !el.isHittable && tries < 4 {
-            app.swipeUp()
-            tries += 1
-        }
-        guard el.isHittable else { return false }
+        guard scrollToHittable(el) else { return false }
         el.tap()
         return true
     }
@@ -101,20 +118,17 @@ final class SmokeUITests: XCTestCase {
 
         // 08 深色模式（我的页开关）
         let sw = app.switches.firstMatch
-        if sw.waitForExistence(timeout: 4) {
-            if !sw.isHittable { app.swipeUp() }
-            if sw.isHittable {
-                sw.tap()
-                sleep(1)
-                shot("08-mine-dark")
-                tapTab("首页")
-                shot("09-home-dark")
-                tapTab("发现")
-                shot("10-discover-dark")
-                tapTab("我的")
-                if sw.exists && sw.isHittable { sw.tap() }
-                sleep(1)
-            }
+        if sw.waitForExistence(timeout: 4) && scrollToHittable(sw) {
+            sw.tap()
+            sleep(1)
+            shot("08-mine-dark")
+            tapTab("首页")
+            shot("09-home-dark")
+            tapTab("发现")
+            shot("10-discover-dark")
+            tapTab("我的")
+            if sw.exists && sw.isHittable { sw.tap() }
+            sleep(1)
         }
 
         // 11 横屏（首页 / 发现 / 我的）

@@ -12,7 +12,7 @@ concurrency:
 jobs:
   ui-smoke:
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -45,48 +45,137 @@ jobs:
         id: sim
         run: |
           python3 .github/scripts/pick_sim.py >> "$GITHUB_OUTPUT"
-          tail -3 "$GITHUB_OUTPUT"
+          echo "--- picked ---"
+          grep -E "^(name|runtime)=" "$GITHUB_OUTPUT" || true
 
       - name: Run UI smoke tests
         id: test
         continue-on-error: true
         run: |
-          set -o pipefail
           UDID="${{ steps.sim.outputs.udid }}"
-          xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b || true
-          xcrun simctl io "$UDID" recordVideo --codec=h264 "$RUNNER_TEMP/smoke.mp4" >/dev/null 2>&1 &
-          REC_PID=$!
-          xcodebuild test \
-            -project YueBao.xcodeproj \
-            -scheme YueBao \
-            -configuration Debug \
-            -destination "platform=iOS Simulator,id=$UDID" \
-            -derivedDataPath "$RUNNER_TEMP/dd" \
-            -resultBundlePath "$RUNNER_TEMP/smoke.xcresult" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            2>&1 | tee "$RUNNER_TEMP/sim-test.log" | grep -E "Test Case|Test Suite|error:|\*\* TEST|Executed" || true
-          kill -INT "$REC_PID" 2>/dev/null || true
-          wait "$REC_PID" 2>/dev/null || true
-          ls -la "$RUNNER_TEMP/smoke.mp4" || true
-          if grep -q "\*\* TEST EXECUTE SUCCEEDED \*\*" "$RUNNER_TEMP/sim-test.log"; then
+          REC_PID=""
+
+          finish_record() {
+            if [ -n "$REC_PID" ] && kill -0 "$REC_PID" 2>/dev/null; then
+              kill -INT "$REC_PID" 2>/dev/null || true
+              for i in $(seq 1 30); do
+                kill -0 "$REC_PID" 2>/dev/null || break
+                sleep 0.5
+              done
+              kill -9 "$REC_PID" 2>/dev/null || true
+              wait "$REC_PID" 2>/dev/null || true
+            fi
+            REC_PID=""
+          }
+
+          start_record() {
+            OUT="$1"
+            (
+              for i in $(seq 1 240); do
+                if xcrun simctl list devices | grep "$UDID" | grep -q "Booted"; then
+                  if xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1; then
+                    exec xcrun simctl io "$UDID" recordVideo --codec=h264 "$OUT" >/dev/null 2>&1
+                  fi
+                fi
+                sleep 2
+              done
+            ) &
+            REC_PID=$!
+          }
+
+          BUILD_RC=1
+          run_xcodebuild() {
+            LOG="$1"
+            RESULT="$2"
+            rm -rf "$RESULT"
+            set +e
+            xcodebuild test \
+              -project YueBao.xcodeproj \
+              -scheme YueBao \
+              -configuration Debug \
+              -destination "platform=iOS Simulator,id=$UDID" \
+              -destination-timeout 300 \
+              -parallel-testing-enabled NO \
+              -derivedDataPath "$RUNNER_TEMP/dd" \
+              -resultBundlePath "$RESULT" \
+              -default-test-execution-time-allowance 300 \
+              -maximum-test-execution-time-allowance 600 \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              2>&1 | tee "$LOG" | grep -E "Test Case|Test Suite|error:|\*\* TEST|Executed|Testing started"
+            BUILD_RC=${PIPESTATUS[0]}
+            return 0
+          }
+
+          # Intel runner 上如果模拟器是提前 boot 的，XCUITest runner 初始化时可能报
+          # "Timed out waiting for AX loaded notification"。先关机，让 xcodebuild 自己
+          # boot 模拟器并初始化测试服务（参考 4alvit/travel-documents-ios#129）。
+          xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+          sleep 2
+          start_record "$RUNNER_TEMP/smoke.mp4"
+
+          SUCCESS=0
+          run_xcodebuild "$RUNNER_TEMP/sim-test.log" "$RUNNER_TEMP/smoke.xcresult"
+          RC=$BUILD_RC
+          if [ "$RC" -eq 0 ] && grep -q "\*\* TEST EXECUTE SUCCEEDED \*\*" "$RUNNER_TEMP/sim-test.log"; then
+            SUCCESS=1
+          elif grep -qE "failed to initialize for UI testing|Timed out waiting for AX loaded notification|Test crashed with signal kill before establishing connection" "$RUNNER_TEMP/sim-test.log"; then
+            echo "::warning::XCUITest runner failed to initialize (simulator AX timeout); rebooting simulator and retrying once"
+            finish_record
+            xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+            sleep 3
+            start_record "$RUNNER_TEMP/smoke-retry.mp4"
+            run_xcodebuild "$RUNNER_TEMP/sim-test-retry.log" "$RUNNER_TEMP/smoke-retry.xcresult"
+            RC=$BUILD_RC
+            if [ "$RC" -eq 0 ] && grep -q "\*\* TEST EXECUTE SUCCEEDED \*\*" "$RUNNER_TEMP/sim-test-retry.log"; then
+              SUCCESS=1
+            fi
+          fi
+          finish_record
+          ls -la "$RUNNER_TEMP"/smoke*.mp4 2>/dev/null || true
+
+          if [ "$SUCCESS" -eq 1 ]; then
             echo "result=success" >> "$GITHUB_OUTPUT"
           else
             echo "result=failure" >> "$GITHUB_OUTPUT"
-            echo "===== last 120 lines ====="
-            tail -n 120 "$RUNNER_TEMP/sim-test.log"
+            for f in "$RUNNER_TEMP/sim-test.log" "$RUNNER_TEMP/sim-test-retry.log"; do
+              if [ -f "$f" ]; then
+                echo "===== $f (last 80 lines) ====="
+                tail -n 80 "$f"
+              fi
+            done
           fi
+
+      - name: Fallback launch and screenshot
+        if: steps.test.outputs.result != 'success'
+        run: |
+          UDID="${{ steps.sim.outputs.udid }}"
+          APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/YueBao.app"
+          mkdir -p "$RUNNER_TEMP/screens"
+          xcrun simctl boot "$UDID" >/dev/null 2>&1 || true
+          xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 || true
+          if [ -d "$APP" ]; then
+            xcrun simctl install "$UDID" "$APP" 2>&1 || true
+          fi
+          xcrun simctl terminate "$UDID" com.lz.yuebao >/dev/null 2>&1 || true
+          xcrun simctl launch "$UDID" com.lz.yuebao 2>&1 || true
+          sleep 12
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/screens/fallback-home.png" 2>&1 || true
+          ls -la "$RUNNER_TEMP/screens" || true
 
       - name: Export screenshots
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/screens"
-          if [ -d "$RUNNER_TEMP/smoke.xcresult" ]; then
-            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/smoke.xcresult" --output-path "$RUNNER_TEMP/screens" || true
-          fi
-          ls -la "$RUNNER_TEMP/screens" | head -80 || true
+          i=0
+          for rb in "$RUNNER_TEMP"/smoke*.xcresult; do
+            [ -d "$rb" ] || continue
+            i=$((i+1))
+            xcrun xcresulttool export attachments --path "$rb" --output-path "$RUNNER_TEMP/screens/export$i" || true
+          done
           python3 .github/scripts/rename_shots.py "$RUNNER_TEMP/screens" || true
+          find "$RUNNER_TEMP/screens" -mindepth 1 -type d -exec rm -rf {} + 2>/dev/null || true
+          ls -la "$RUNNER_TEMP/screens" | head -80 || true
 
       - name: Upload screenshots
         if: always()
@@ -101,7 +190,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sim-smoke-video
-          path: ${{ runner.temp }}/smoke.mp4
+          path: ${{ runner.temp }}/smoke*.mp4
           if-no-files-found: ignore
 
       - name: Upload test log
@@ -109,7 +198,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sim-smoke-log
-          path: ${{ runner.temp }}/sim-test.log
+          path: ${{ runner.temp }}/sim-test*.log
           if-no-files-found: ignore
 
       - name: Fail if UI smoke failed
