@@ -1,0 +1,119 @@
+name: sim-quick
+
+# 快速截图流水线：不跑 XCUITest（它依赖模拟器的 AX 服务，在 Intel runner 上可能卡很久），
+# 只编译模拟器版 App → simctl 安装/启动 → 直接截屏。通常 5 分钟内能拿到首页画面。
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick-shots:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          for d in /Applications/Xcode_26.1.1.app /Applications/Xcode_26.1.app /Applications/Xcode_26.0.1.app /Applications/Xcode_26.0.app /Applications/Xcode_16.4.app; do
+            if [ -d "$d" ]; then
+              sudo xcode-select -s "$d"
+              echo "Selected $d"
+              break
+            fi
+          done
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          set -e
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          mkdir -p "$RUNNER_TEMP/xcodegen"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          XBIN=$(find "$RUNNER_TEMP/xcodegen" -type f -name xcodegen | head -1)
+          chmod +x "$XBIN"
+          echo "$(dirname "$XBIN")" >> "$GITHUB_PATH"
+          "$XBIN" --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Pick iPad simulator
+        id: sim
+        run: |
+          python3 .github/scripts/pick_sim.py >> "$GITHUB_OUTPUT"
+
+      - name: Build simulator app
+        id: build
+        run: |
+          UDID="${{ steps.sim.outputs.udid }}"
+          APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/YueBao.app"
+          LOG="$RUNNER_TEMP/quick-build.log"
+          set +e
+          xcodebuild build \
+            -project YueBao.xcodeproj \
+            -scheme YueBao \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            2>&1 | tee "$LOG" | grep -E "error:|warning: .*deprecated|BUILD SUCCEEDED|BUILD FAILED"
+          RC=${PIPESTATUS[0]}
+          set -e
+          echo "build rc=$RC"
+          if [ "$RC" -ne 0 ] || [ ! -d "$APP" ]; then
+            echo "===== last 100 lines ====="
+            tail -n 100 "$LOG"
+            exit 1
+          fi
+
+      - name: Boot simulator, launch app and screenshot
+        id: run
+        continue-on-error: true
+        run: |
+          UDID="${{ steps.sim.outputs.udid }}"
+          APP="$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/YueBao.app"
+          mkdir -p "$RUNNER_TEMP/screens" "$RUNNER_TEMP/crash"
+          xcrun simctl boot "$UDID" >/dev/null 2>&1 || true
+          perl -e 'alarm 240; exec @ARGV' xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 || true
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl terminate "$UDID" com.lz.yuebao >/dev/null 2>&1 || true
+          xcrun simctl launch "$UDID" com.lz.yuebao 2>&1 | tee "$RUNNER_TEMP/quick-launch.log" || true
+          sleep 6
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/screens/quick-06s.png" || true
+          sleep 8
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/screens/quick-14s.png" || true
+          sleep 12
+          xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/screens/quick-26s.png" || true
+          echo "--- running processes ---"
+          xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -i yuebao || true
+          echo "--- recent YueBao logs ---"
+          xcrun simctl spawn "$UDID" log show --last 60s --style compact --predicate 'process == "YueBao"' 2>&1 | tail -n 150 > "$RUNNER_TEMP/quick-app.log" || true
+          tail -n 50 "$RUNNER_TEMP/quick-app.log" || true
+          find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -name 'YueBao*' -mmin -15 -exec cp {} "$RUNNER_TEMP/crash/" \; 2>/dev/null || true
+          ls -la "$RUNNER_TEMP/screens" "$RUNNER_TEMP/crash" || true
+
+      - name: Upload quick screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quick-screens
+          path: ${{ runner.temp }}/screens/**
+          if-no-files-found: warn
+
+      - name: Upload quick logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quick-log
+          path: |
+            ${{ runner.temp }}/quick-*.log
+            ${{ runner.temp }}/crash/**
+          if-no-files-found: ignore
