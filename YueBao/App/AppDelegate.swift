@@ -90,6 +90,8 @@ extension Notification.Name {
     static let ybLibraryChanged = Notification.Name("yb.libraryChanged")
     static let ybPlayerPrefsChanged = Notification.Name("yb.playerPrefsChanged")
     static let ybAudioInterrupted = Notification.Name("yb.audioInterrupted")
+    static let ybHomeConfigChanged = Notification.Name("yb.homeConfigChanged")
+    static let ybTabsChanged = Notification.Name("yb.tabsChanged")
 }
 
 enum AudioSessionManager {

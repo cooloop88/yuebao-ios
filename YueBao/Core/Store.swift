@@ -89,6 +89,9 @@ final class SettingsStore {
     var showTitle: Bool { get { bool("showTitle", true) } set { d.set(newValue, forKey: "yb.showTitle") } }
     var lastAccompanimentType: Int { get { int("accType", 0) } set { d.set(newValue, forKey: "yb.accType") } } // 0=伴奏 1=原唱
     var autoLoopPhrase: Bool { get { bool("autoLoopPhrase", false) } set { d.set(newValue, forKey: "yb.autoLoopPhrase") } }
+    var handMode: String { get { str("handMode", "both") } set { setStr("handMode", newValue) } }                 // both / right / left
+    var backingMode: String { get { str("backingMode", "accompaniment") } set { setStr("backingMode", newValue) } } // none / accompaniment / vocal / sing
+    var bgImageName: String { get { str("bgImageName", "main_bg") } set { setStr("bgImageName", newValue) } }       // main_bg / img / img_1
 }
 
 // MARK: - 下载记录
@@ -228,6 +231,12 @@ final class LibraryStore {
         lock.lock(); defer { lock.unlock() }
         if let raw = opernCache[id] { return OpernItem(raw: raw) }
         return nil
+    }
+
+    /// 全部已缓存曲目（搜索用）
+    func allCachedOperns() -> [OpernItem] {
+        lock.lock(); defer { lock.unlock() }
+        return opernCache.values.map { OpernItem(raw: $0) }
     }
 
     func cacheTabs(_ t: [OpernTab]) {

@@ -21,13 +21,13 @@ final class ScoreAudioEngine {
     let doc: ScoreDoc
     let midi: MidiDoc
     let playDir: URL
-    let accDir: URL?
-    let singDir: URL?
-    let accInfo: AccompanimentConfig
-    let accExists: Bool
-    let accVocalExists: Bool
-    let singExists: Bool
-    let prelude: Double
+    private(set) var accDir: URL?
+    private(set) var singDir: URL?
+    private(set) var accInfo: AccompanimentConfig
+    private(set) var accExists: Bool
+    private(set) var accVocalExists: Bool
+    private(set) var singExists: Bool
+    private(set) var prelude: Double
 
     private let engine = AVAudioEngine()
     private let backingPlayer = AVAudioPlayerNode()
@@ -52,6 +52,8 @@ final class ScoreAudioEngine {
     var audioOctave: Int = 0 { didSet { applyPitchAndRate() } }
     var handMode: String = "both"
     var soloPart: Int? = nil
+    /// 静音自动播放的旋律音符（AI 陪练只保留伴奏/节拍器与键盘点击音）
+    var melodyMuted = false
     var mutedParts = Set<Int>()
     var mutedTracks = Set<Int>()
     private(set) var trackVolumes: [Int: Float] = [:]
@@ -238,6 +240,19 @@ final class ScoreAudioEngine {
         }
     }
 
+    /// 音频会话被切换（如调音器/AI 陪练使用录音类别）后重新启动引擎
+    func ensureRunning() {
+        guard isPrepared else { return }
+        if !engine.isRunning {
+            do {
+                try engine.start()
+                engineReady = true
+            } catch {
+                engineReady = false
+            }
+        }
+    }
+
     // MARK: - 时间线
     var currentTime: Double {
         if isPlaying {
@@ -254,6 +269,7 @@ final class ScoreAudioEngine {
     // MARK: - 播放控制
     func play(from time: Double? = nil) {
         prepare()
+        ensureRunning()
         var t = time ?? pausedTime
         if let tm = time { t = tm }
         if t >= duration - 0.05 { t = 0 }
@@ -399,6 +415,7 @@ final class ScoreAudioEngine {
     }
 
     private func shouldPlay(_ n: PlaybackNote) -> Bool {
+        if melodyMuted { return false }
         if mutedTracks.contains(n.track) { return false }
         if mutedParts.contains(n.part) { return false }
         if let sp = soloPart, sp != n.part { return false }
@@ -492,6 +509,25 @@ final class ScoreAudioEngine {
     func refreshBacking() {
         guard isPlaying else { return }
         startBacking(at: currentTime)
+    }
+
+    /// 伴奏/唱谱包下载完成后刷新目录与可用状态
+    func updateDirs(accDir: URL?, singDir: URL?) {
+        self.accDir = accDir
+        self.singDir = singDir
+        let fm = FileManager.default
+        accExists = accDir.map { fm.fileExists(atPath: $0.appendingPathComponent("accompaniment.mp3").path) } ?? false
+        accVocalExists = accDir.map { fm.fileExists(atPath: $0.appendingPathComponent("accompanimentVocal.mp3").path) } ?? false
+        singExists = singDir.map { fm.fileExists(atPath: $0.appendingPathComponent("singRight.mp3").path) } ?? false
+        for dir in [accDir, playDir].compactMap({ $0 }) {
+            if let d = try? Data(contentsOf: dir.appendingPathComponent("accompaniment.json")) {
+                let info = AccompanimentConfig.parse(d)
+                accInfo = info
+                prelude = max(0, info.prelude)
+                break
+            }
+        }
+        refreshBacking()
     }
 
     // MARK: - 参数

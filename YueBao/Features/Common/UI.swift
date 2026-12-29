@@ -286,6 +286,7 @@ final class YBCoverView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         translatesAutoresizingMaskIntoConstraints = false
+        isUserInteractionEnabled = false
         clipsToBounds = true
         layer.cornerRadius = YBTheme.radiusM
         layer.cornerCurve = .continuous
