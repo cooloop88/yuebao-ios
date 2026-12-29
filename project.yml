@@ -44,5 +44,21 @@ targets:
         SWIFT_TREAT_WARNINGS_AS_ERRORS: "NO"
         GCC_TREAT_WARNINGS_AS_ERRORS: "NO"
     scheme:
-      testTargets: []
+      testTargets:
+        - YueBaoUITests
       gatherCoverageData: false
+  YueBaoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "13.0"
+    sources:
+      - path: YueBaoUITests
+    dependencies:
+      - target: YueBao
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lz.yuebao.uitests
+        TEST_TARGET_NAME: YueBao
+        GENERATE_INFOPLIST_FILE: "YES"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"

@@ -1,0 +1,117 @@
+name: sim-smoke
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui-smoke:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          for d in /Applications/Xcode_26.1.1.app /Applications/Xcode_26.1.app /Applications/Xcode_26.0.1.app /Applications/Xcode_26.0.app /Applications/Xcode_16.4.app; do
+            if [ -d "$d" ]; then
+              sudo xcode-select -s "$d"
+              echo "Selected $d"
+              break
+            fi
+          done
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          set -e
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          mkdir -p "$RUNNER_TEMP/xcodegen"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          XBIN=$(find "$RUNNER_TEMP/xcodegen" -type f -name xcodegen | head -1)
+          chmod +x "$XBIN"
+          echo "$(dirname "$XBIN")" >> "$GITHUB_PATH"
+          "$XBIN" --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Pick iPad simulator
+        id: sim
+        run: |
+          python3 .github/scripts/pick_sim.py >> "$GITHUB_OUTPUT"
+          tail -3 "$GITHUB_OUTPUT"
+
+      - name: Run UI smoke tests
+        id: test
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          UDID="${{ steps.sim.outputs.udid }}"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b || true
+          xcrun simctl io "$UDID" recordVideo --codec=h264 "$RUNNER_TEMP/smoke.mp4" >/dev/null 2>&1 &
+          REC_PID=$!
+          xcodebuild test \
+            -project YueBao.xcodeproj \
+            -scheme YueBao \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -resultBundlePath "$RUNNER_TEMP/smoke.xcresult" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            2>&1 | tee "$RUNNER_TEMP/sim-test.log" | grep -E "Test Case|Test Suite|error:|\*\* TEST|Executed" || true
+          kill -INT "$REC_PID" 2>/dev/null || true
+          wait "$REC_PID" 2>/dev/null || true
+          ls -la "$RUNNER_TEMP/smoke.mp4" || true
+          if grep -q "\*\* TEST EXECUTE SUCCEEDED \*\*" "$RUNNER_TEMP/sim-test.log"; then
+            echo "result=success" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=failure" >> "$GITHUB_OUTPUT"
+            echo "===== last 120 lines ====="
+            tail -n 120 "$RUNNER_TEMP/sim-test.log"
+          fi
+
+      - name: Export screenshots
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/screens"
+          if [ -d "$RUNNER_TEMP/smoke.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/smoke.xcresult" --output-path "$RUNNER_TEMP/screens" || true
+          fi
+          ls -la "$RUNNER_TEMP/screens" | head -80 || true
+          python3 .github/scripts/rename_shots.py "$RUNNER_TEMP/screens" || true
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-screenshots
+          path: ${{ runner.temp }}/screens/**
+          if-no-files-found: warn
+
+      - name: Upload smoke video
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-smoke-video
+          path: ${{ runner.temp }}/smoke.mp4
+          if-no-files-found: ignore
+
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-smoke-log
+          path: ${{ runner.temp }}/sim-test.log
+          if-no-files-found: ignore
+
+      - name: Fail if UI smoke failed
+        if: steps.test.outputs.result != 'success'
+        run: exit 1
